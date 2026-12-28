@@ -211,6 +211,139 @@ Content-Type: application/json
 
 ---
 
+## MongoDB 사용법
+
+### 개요
+
+이 프로젝트는 **Mongoose** ORM을 통해 MongoDB Atlas에 연결합니다.
+
+```
+MongoDB Atlas (클라우드)
+       ↕ mongoose.connect(MONGODB_URI)
+backend/src/config/database.ts   ← 연결 설정
+backend/src/models/Todo.ts       ← Mongoose 스키마 & 모델
+backend/src/routes/todos.ts      ← CRUD 쿼리 사용
+```
+
+---
+
+### 1. MongoDB Atlas 클러스터 생성
+
+1. [MongoDB Atlas](https://cloud.mongodb.com) 접속 후 회원가입/로그인
+2. **New Project** → **Build a Database** → **M0 Free Tier** 선택
+3. Cloud Provider: AWS, Region: 가까운 지역 선택
+4. **Database Access**: 사용자 생성 (Username / Password 기록)
+5. **Network Access**: `0.0.0.0/0` 추가 (개발용) 또는 특정 IP 허용
+6. **Connect** → **Connect your application** → Connection String 복사
+
+```
+mongodb+srv://<user>:<password>@<cluster>.mongodb.net/stellar-observer
+```
+
+---
+
+### 2. 연결 설정 (`backend/src/config/database.ts`)
+
+```typescript
+import mongoose from 'mongoose';
+
+export const connectDB = async (): Promise<void> => {
+  const mongoUri = process.env.MONGODB_URI;
+  if (!mongoUri) throw new Error('MONGODB_URI is not defined');
+  await mongoose.connect(mongoUri);
+};
+```
+
+`MONGODB_URI` 환경변수를 읽어 연결합니다. `backend/.env`에 설정:
+
+```env
+MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/stellar-observer
+```
+
+---
+
+### 3. Todo 스키마 & 모델 (`backend/src/models/Todo.ts`)
+
+| 필드 | 타입 | 기본값 | 제약 |
+|------|------|--------|------|
+| `title` | String | — | 필수, 최대 200자 |
+| `completed` | Boolean | `false` | — |
+| `priority` | String | `'medium'` | `low` / `medium` / `high` |
+| `createdAt` | Date | `Date.now` | — |
+
+```typescript
+const todoSchema = new Schema<ITodo>({
+  title:     { type: String, required: true, maxlength: 200, trim: true },
+  completed: { type: Boolean, default: false },
+  priority:  { type: String, enum: ['low', 'medium', 'high'], default: 'medium' },
+  createdAt: { type: Date, default: Date.now },
+});
+
+export const Todo = mongoose.model<ITodo>('Todo', todoSchema);
+```
+
+---
+
+### 4. CRUD 쿼리 사용법
+
+#### 전체 조회 — `Todo.find()`
+
+```typescript
+// 최신순 정렬
+const todos = await Todo.find().sort({ createdAt: -1 });
+```
+
+#### 생성 — `Todo.create()`
+
+```typescript
+const todo = await Todo.create({ title: 'Learn TypeScript', priority: 'high' });
+```
+
+#### 완료 토글 — `findById()` + `save()`
+
+```typescript
+const todo = await Todo.findById(id);
+todo.completed = !todo.completed;
+await todo.save();
+```
+
+#### 삭제 — `Todo.findByIdAndDelete()`
+
+```typescript
+await Todo.findByIdAndDelete(id);
+```
+
+> **ObjectId 검증**: 쿼리 전에 항상 `mongoose.Types.ObjectId.isValid(id)` 로 유효성을 확인합니다.
+
+---
+
+### 5. 로컬 MongoDB (Docker)
+
+Atlas 없이 로컬에서 테스트할 때는 `docker-compose.yml`의 MongoDB 컨테이너를 사용합니다.
+
+```bash
+docker compose up -d mongodb
+```
+
+`backend/.env`에서 URI를 로컬로 교체:
+
+```env
+MONGODB_URI=mongodb://localhost:27017/stellar-observer
+```
+
+---
+
+### 6. 테스트에서의 MongoDB
+
+`backend/src/test/setup.ts`에서 테스트 환경 설정을 확인하세요. 통합 테스트는 실제 DB에 연결하며, 모킹하지 않습니다.
+
+```bash
+# 백엔드 테스트 실행 (DB 연결 필요)
+npm run test --workspace=backend
+```
+
+---
+
 ## 화면 구성
 
 | 화면 | 경로 | 설명 |
